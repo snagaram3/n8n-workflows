@@ -1,0 +1,503 @@
+{
+  "name": "Slack to LinkedIn, Instagram & Excel Tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "events": [
+          "message"
+        ],
+        "channelIds": [
+          "CHANNEL_ID_PLACEHOLDER"
+        ],
+        "options": {}
+      },
+      "id": "slack-trigger",
+      "name": "Slack Trigger",
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "WEBHOOK_ID_PLACEHOLDER",
+      "credentials": {
+        "slackApi": {
+          "id": "SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      },
+      "notes": "Listens for new messages in specified Slack channel"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "message_content",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "name": "message_timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "channel_id",
+              "value": "={{ $json.channel }}"
+            },
+            {
+              "name": "user_id",
+              "value": "={{ $json.user }}"
+            },
+            {
+              "name": "workflow_execution_id",
+              "value": "={{ $execution.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "extract-message-data",
+      "name": "Extract Message Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        450,
+        300
+      ],
+      "notes": "Extract and structure message data for posting"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.message_content }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "validate-message",
+      "name": "Validate Message",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        650,
+        300
+      ],
+      "notes": "Check if message content is not empty"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.message_content }}",
+        "additionalFields": {
+          "visibility": "PUBLIC"
+        }
+      },
+      "id": "post-to-linkedin",
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        850,
+        200
+      ],
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "LINKEDIN_CREDENTIAL_ID",
+          "name": "LinkedIn account"
+        }
+      },
+      "notes": "Post message content to LinkedIn profile",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "caption": "={{ $json.message_content }}",
+        "additionalFields": {}
+      },
+      "id": "post-to-instagram",
+      "name": "Post to Instagram",
+      "type": "n8n-nodes-base.instagram",
+      "typeVersion": 1,
+      "position": [
+        850,
+        400
+      ],
+      "credentials": {
+        "instagramBasicDisplayApi": {
+          "id": "INSTAGRAM_CREDENTIAL_ID",
+          "name": "Instagram account"
+        }
+      },
+      "notes": "Post message content to Instagram (Note: Instagram Graph API requires image/video)",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "workflow_execution_id",
+              "field2": "workflow_execution_id"
+            }
+          ]
+        },
+        "options": {
+          "includeUnpaired": true
+        }
+      },
+      "id": "merge-results",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1050,
+        300
+      ],
+      "notes": "Combine results from LinkedIn and Instagram posts"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "linkedin_status",
+              "value": "={{ $node['Post to LinkedIn'].json.id ? 'Success' : 'Failed' }}"
+            },
+            {
+              "name": "linkedin_post_id",
+              "value": "={{ $node['Post to LinkedIn'].json.id || 'N/A' }}"
+            },
+            {
+              "name": "instagram_status",
+              "value": "={{ $node['Post to Instagram'].json.id ? 'Success' : 'Failed' }}"
+            },
+            {
+              "name": "instagram_post_id",
+              "value": "={{ $node['Post to Instagram'].json.id || 'N/A' }}"
+            },
+            {
+              "name": "posted_at",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "name": "original_message",
+              "value": "={{ $json.message_content }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "prepare-excel-data",
+      "name": "Prepare Excel Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        1250,
+        300
+      ],
+      "notes": "Prepare status data for Excel update"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "EXCEL_FILE_ID_PLACEHOLDER",
+          "mode": "list",
+          "cachedResultName": "Social Media Posting Log"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.posted_at }}",
+            "message": "={{ $json.original_message }}",
+            "linkedin_status": "={{ $json.linkedin_status }}",
+            "linkedin_post_id": "={{ $json.linkedin_post_id }}",
+            "instagram_status": "={{ $json.instagram_status }}",
+            "instagram_post_id": "={{ $json.instagram_post_id }}",
+            "execution_id": "={{ $json.workflow_execution_id }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "update-excel",
+      "name": "Update Excel Sheet",
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 2,
+      "position": [
+        1450,
+        300
+      ],
+      "credentials": {
+        "microsoftExcelOAuth2Api": {
+          "id": "EXCEL_CREDENTIAL_ID",
+          "name": "Microsoft Excel account"
+        }
+      },
+      "notes": "Append posting status to Excel tracking sheet"
+    },
+    {
+      "parameters": {
+        "content": "## Workflow Complete\n\n✅ Message posted to social media and logged to Excel",
+        "height": 80,
+        "width": 150
+      },
+      "id": "success-note",
+      "name": "Success",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Error Path\n\n⚠️ Message was empty or invalid",
+        "height": 80,
+        "width": 150
+      },
+      "id": "error-note",
+      "name": "Error Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        650,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "message": "=Message validation failed: Empty content",
+        "options": {}
+      },
+      "id": "stop-on-empty",
+      "name": "Stop on Empty Message",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        850,
+        500
+      ],
+      "notes": "Stop workflow if message is empty"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.error.message }}"
+      },
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        250,
+        600
+      ],
+      "notes": "Catches any workflow errors"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "EXCEL_FILE_ID_PLACEHOLDER",
+          "mode": "list",
+          "cachedResultName": "Social Media Posting Log"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Errors",
+          "mode": "list",
+          "cachedResultName": "Errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "error_message": "={{ $json.error.message }}",
+            "execution_id": "={{ $execution.id }}",
+            "node_name": "={{ $json.error.node?.name || 'Unknown' }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "log-error-to-excel",
+      "name": "Log Error to Excel",
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 2,
+      "position": [
+        450,
+        600
+      ],
+      "credentials": {
+        "microsoftExcelOAuth2Api": {
+          "id": "EXCEL_CREDENTIAL_ID",
+          "name": "Microsoft Excel account"
+        }
+      },
+      "notes": "Log errors to separate sheet in Excel"
+    },
+    {
+      "parameters": {
+        "content": "## Setup Instructions\n\n1. Configure Slack credential\n2. Set channel ID in Slack Trigger\n3. Configure LinkedIn OAuth2\n4. Configure Instagram credential\n5. Set Excel file ID and sheet name\n6. Test with sample message",
+        "height": 220,
+        "width": 240
+      },
+      "id": "setup-instructions",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Slack Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Message Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Message Data": {
+      "main": [
+        [
+          {
+            "node": "Validate Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Message": {
+      "main": [
+        [
+          {
+            "node": "Post to LinkedIn",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post to Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop on Empty Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to LinkedIn": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Instagram": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Prepare Excel Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Excel Data": {
+      "main": [
+        [
+          {
+            "node": "Update Excel Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Error to Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "Social Media",
+      "id": "social-media-tag"
+    },
+    {
+      "name": "Automation",
+      "id": "automation-tag"
+    },
+    {
+      "name": "Slack Integration",
+      "id": "slack-tag"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "n8n-workflow-instance"
+  },
+  "id": "slack-to-social-excel",
+  "versionId": "1.0.0",
+  "triggerCount": 1,
+  "active": false
+}
